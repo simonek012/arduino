@@ -400,6 +400,7 @@ dialog::backdrop{background:#110722ba;backdrop-filter:blur(4px)}
  .setup .free{margin-top:4px;font-size:.94rem}
 }
 
+.qr{background:#fff;border-radius:14px;padding:6px;width:170px;height:170px}.qr svg{display:block;width:100%;height:100%}
 .wide{width:100%}
 .codebox{background:#2a155d96;border:2px solid #a686f1;border-radius:22px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
 .codebox strong{font-size:3rem;letter-spacing:.18em;line-height:1;color:var(--sun);padding-left:.18em}
@@ -893,7 +894,10 @@ function osave(){try{localStorage.setItem(OKEY,JSON.stringify(O))}catch(_){}}
 const rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');
 const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[x%24]).join('');
 const myName=()=>(O&&O.name)||'';
-const joinUrl=c=>location.origin+location.pathname+'?r='+c;
+/* zo stiahnutého súboru sa posiela verejná adresa, file:// odkaz by kamarátovi nefungoval */
+const WEB='https://simonek012.github.io/arduino/kecas/';
+const joinUrl=c=>(/^https?:$/.test(location.protocol)?location.origin+location.pathname:WEB)+'?r='+c;
+function setUrl(u){try{history.replaceState(null,'',u)}catch(_){}}
 let okey='';
 function opaint(html,key=''){
  /* rovnaká obrazovka = len prekresli, bez animácie, skoku a zatvárania okna */
@@ -955,7 +959,7 @@ function vote(pid,i,v){
  const g=s.game;if(O.phase!=='game'||!g||g.finished||i!==g.index)return;
  const r=at();if(r.revealed)return;
  (O.votes[i]=O.votes[i]||{})[pid]=!!v;
- const all=O.players.every(p=>p.pid in O.votes[i]);
+ const V=O.votes[i],all=O.players.every(p=>p.pid in V||(p.pid!==O.pid&&!conns[p.pid]))&&(facts(r.m)||O.players[r.who].pid in V);
  if(all)reveal();else{osave();save();render();broadcast()}
 }
 function reveal(){
@@ -967,6 +971,8 @@ function reveal(){
  r.revealed=true;beep('flip');osave();save();render();broadcast()
 }
 function hostStart(){
+ O.players=O.players.filter(p=>p.pid===O.pid||conns[p.pid]);
+ if(O.players.length<2){render();return}
  s.count=O.players.length;s.names=O.players.map(p=>p.name);s.length=O.length;
  newGame(false);O.phase='game';O.votes={};osave();save();render();broadcast()
 }
@@ -1031,7 +1037,7 @@ function leave(){
  if(O&&O.role==='host'){s.game=null;save();for(const k in conns)try{conns[k].send({t:'bye'})}catch(_){}}
  clearTimeout(retryT);const old=peer;setTimeout(()=>{try{old&&old.destroy()}catch(_){}},400);
  peer=null;conns={};hostConn=null;view=null;O=null;osave();
- history.replaceState(null,'',location.pathname);paint('home')
+ setUrl(location.pathname);paint('home')
 }
 /* ---------- OBRAZOVKY ---------- */
 const field=(id,ph,val,extra='')=>`<label class="person wide"><input id="${id}" maxlength="18" autocomplete="off" spellcheck="false" placeholder="${ph}" value="${esc(val||'')}" ${extra}></label>`;
@@ -1103,7 +1109,7 @@ function doneHtml(st,isHost){
  const title=!b[0].v?'Dnes vyhrali karty!':w.length>1?'Remíza!':'Vyhráva '+esc(w[0].name)+'!';
  return `<section class="frame results">${nav(circle('oleave','x','Odísť'))}<div class="finalwrap"><div class="prize">${ic('crown')}</div><h1>${title}</h1>
  <p>${nCards(st.r.n)}</p>${boardHtml(st)}
- <div class="endactions">${isHost?btn('oagain',ic('mix')+'Hrať znova (rovnaká partia)','primary','data-o="oagain"'):'<p class="center">Hostiteľ môže spustiť ďalšiu hru.</p>'}${btn('oleave','Odísť z hry','link free')}</div><p class="muted" id="ostatus"></p></div></section>`
+ <div class="endactions">${isHost?btn('oagain',ic('mix')+'Hrať znova','primary','data-o="oagain"'):'<p class="center">Hostiteľ môže spustiť ďalšiu hru.</p>'}${btn('oleave','Odísť z hry','link free')}</div><p class="muted" id="ostatus"></p></div></section>`
 }
 function render(){
  if(!O){return}
@@ -1124,7 +1130,7 @@ function oaction(b){
   const L=(O&&O.length!=null)?O.length:s.length;s.game=null;hostCreate(n,L);return}
  if(a==='ojoin'){const c=$('#ocode').value.trim().toUpperCase(),n=$('#oname').value.trim();
   if(c.length!==4){$('#ocode').focus();return}if(!n){$('#oname').focus();return}
-  history.replaceState(null,'','?r='+c);guestJoin(c,n);return}
+  setUrl('?r='+c);guestJoin(c,n);return}
  if(a==='oshare'){const url=joinUrl(O.code),t='Poď hrať Kecáš? Kód: '+O.code;
   if(navigator.share)navigator.share({title:'Kecáš?',text:t,url}).catch(()=>{});
   else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>{b.innerHTML=ic('check')+'Odkaz skopírovaný'}).catch(()=>{});return}
@@ -1133,7 +1139,7 @@ function oaction(b){
  if(a==='oreveal'){reveal();return}
  if(a==='oskip'){hostSkip();return}
  if(a==='onext'){hostNext();return}
- if(a==='oagain'){hostStart();return}
+ if(a==='oagain'){O.phase='lobby';O.votes={};s.game=null;osave();save();render();broadcast();return}
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-o]');
