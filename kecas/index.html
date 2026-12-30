@@ -3,10 +3,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#4c29a6">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'self' wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self' wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084">
 <title>Kecáš? XL – online párty karty</title>
 <meta name="description" content="Fakt alebo kec? Párty hra, kde každý tipuje na svojom mobile.">
-<link rel="icon" href="data:,">
+<link rel="icon" href="ikona-192.png"><link rel="apple-touch-icon" href="ikona-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Kecáš?">
 <!--
 Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
 
@@ -400,6 +400,7 @@ dialog::backdrop{background:#110722ba;backdrop-filter:blur(4px)}
  .setup .free{margin-top:4px;font-size:.94rem}
 }
 
+#modal p+p,dialog p+p{margin-top:12px}
 .tiles .tile:last-child:nth-child(odd){grid-column:1/-1}
 .qr{background:#fff;border-radius:14px;padding:6px;width:170px;height:170px}.qr svg{display:block;width:100%;height:100%}
 .wide{width:100%}
@@ -671,7 +672,7 @@ function home(){
  return `<section class="frame lobby">${nav(rules(),sound(),newToggle())}<div class="homewrap">${brand()}<div class="options">
  <div class="row heading"><h1>Herné módy</h1><span id="modeCount" aria-live="polite"></span></div>
  <div class="tiles">${[0,1,2,6,3,4,5].map(modeButton).join('')}</div>
- <div class="actions">${btn('online',ic('phone')+'Hrať online','primary mint')}${btn('ojoinscreen',ic('people')+'Pripojiť sa kódom','link free')}${mainBtn('setup','Hrať na jednom mobile','crown')}${btn('free',ic('cards')+'Len karty bez bodovania','link free')}</div>
+ <div class="actions">${btn('online',ic('phone')+'Hrať online','primary mint')}${btn('ojoinscreen',ic('people')+'Pripojiť sa kódom','link free')}${mainBtn('setup','Hrať na jednom mobile','crown')}${btn('free',ic('cards')+'Len karty bez bodovania','link free')}${vApke()?'':btn('oapp',ic('phone')+'Stiahnuť do mobilu','link free','data-o="oapp"')}</div>
  </div></div></section>`
 }
 function reflect(){
@@ -1030,8 +1031,23 @@ function mkPeer(id,onOpen){
  });
 }
 /* prehliadač si stránku pamätá 10 minút, preto si novú verziu vypýtame sami */
-const VER='5';
+const VER='6';
 if(/^https?:$/.test(location.protocol))fetch('verzia.txt',{cache:'no-store'}).then(r=>r.ok?r.text():VER).then(v=>{v=v.trim();const p=new URLSearchParams(location.search);if(/^\d+$/.test(v)&&+v>+VER&&p.get('v')!==v){p.set('v',v);location.replace(location.pathname+'?'+p)}}).catch(()=>{});
+/* ---------- APLIKÁCIA V MOBILE ---------- */
+var vyzva=null;
+function vApke(){return !/^https?:$/.test(location.protocol)||/KecasApp/.test(navigator.userAgent)||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();vyzva=e});
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+function appSheet(){
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+ const android=/Android/.test(navigator.userAgent);
+ const iosT='<p><b>iPhone:</b> otvor túto stránku v Safari, ťukni na tlačidlo Zdieľať (štvorec so šípkou) a vyber <b>Pridať na plochu</b>.</p>';
+ const andT='<p><b>Android:</b> v menu prehliadača Chrome (tri bodky) vyber <b>Pridať na plochu</b> alebo <b>Inštalovať aplikáciu</b>.</p>';
+ const apk='<p>Ak to nejde, <a href="Kecas.apk" style="color:inherit;font-weight:700">stiahni si súbor Kecas.apk</a> (len Android).</p>';
+ openSheet('Kecáš? v mobile',`<p>Hra bude na ploche ako aplikácia. Na jednom mobile sa dá hrať aj bez internetu.</p>${vyzva?btn('oinstall',ic('phone')+'Nainštalovať','primary mint wide','data-o="oinstall"'):''}${ios?iosT:android?(vyzva?'':andT)+apk:iosT+andT+apk}${mainBtn('close','Zavrieť','')}`);
+}
+function instaluj(){const v=vyzva;if(!v)return;vyzva=null;v.prompt();v.userChoice.then(r=>{if(r.outcome==='accepted'){modal.close();if(screen==='home')paint('home')}}).catch(()=>{})}
+
 /* ---------- HOSTITEĽ ---------- */
 function hostCreate(name,length){
  O={role:'host',code:newCode(),pid:rid(10),name,length,players:[{pid:'',name}],phase:'lobby',votes:{}};
@@ -1234,6 +1250,8 @@ function render(){
 }
 function oaction(b){
  const a=b.dataset.o;
+ if(a==='oapp'){appSheet();return}
+ if(a==='oinstall'){instaluj();return}
  if(a==='olen'){O=O||{};O.length=+b.dataset.n;app.querySelectorAll('[data-o="olen"]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));beep('click');return}
  if(a==='ocreate'){const n=$('#oname').value.trim();if(!n){$('#oname').focus();return}
   const L=(O&&O.length!=null)?O.length:s.length;s.game=null;hostCreate(n,L);return}
@@ -1241,6 +1259,7 @@ function oaction(b){
   if(c.length!==4){$('#ocode').focus();return}if(!n){$('#oname').focus();return}
   setUrl('?r='+c);guestJoin(c,n);return}
  if(a==='oshare'){const url=joinUrl(O.code),t='Poď hrať Kecáš? Kód: '+O.code;
+  if(window.KecasAndroid){KecasAndroid.zdielaj(t+' '+url);return}
   if(navigator.share)navigator.share({title:'Kecáš?',text:t,url}).catch(()=>{});
   else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>{b.innerHTML=ic('check')+'Odkaz skopírovaný'}).catch(()=>{});return}
  if(a==='ostart'){if(O.players.length>=2)hostStart();return}
