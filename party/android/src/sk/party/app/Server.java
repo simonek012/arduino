@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 class Server {
     interface Posluchac { void sprava(String id, String json); }
     static final int PORT = 8090;
-    private final byte[] stranka;
+    volatile byte[] stranka;
     private final Posluchac p;
     private final Map<String, String> stavy = new ConcurrentHashMap<>();
     private final Map<String, Long> videne = new ConcurrentHashMap<>();
