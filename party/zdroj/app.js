@@ -190,7 +190,7 @@ const NAZ={pod:'🕵️ Podvodník',cel:'🤔 Čelovka'};
 const PRAV={pod:'Všetci dostanú rovnaké slovo, podvodník nie. Každý povie k slovu jednu vec a potom hlasujete, kto klame.',cel:'Každý vymyslí postavu niekomu inému. Ty vidíš postavy všetkých okrem svojej a otázkami na áno alebo nie zisťuješ, kto si.'};
 function vDomov(){
  const menoP=`<label>Tvoje meno</label>${pole('meno','Napr. Simon',16)}`;
- if(KLIENT_LAN)return `<h1>Párty hry</h1>${menoP}${B('lanpripoj','Pripojiť sa k hre','hl')}`;
+ if(KLIENT_LAN)return `<h1>Párty hry</h1>${sprava?`<div class="info">${esc(sprava)}</div>`:''}${menoP}${B('lanpripoj','Pripojiť sa k hre','hl')}`;
  if(obr==='pripoj')return `${B('spat','‹ Späť','link')}<h2>Pripojiť sa k hre</h2>${menoP}<label>Kód miestnosti</label>${pole('kod','ABCD',4,'class="kod" autocapitalize="characters"')}${B('pripoj','Pripojiť sa','hl')}<p class="m">Pri hre cez hotspot kód netreba. Pripoj sa na Wi-Fi hostiteľa a naskenuj QR kód z jeho mobilu.</p>`;
  if(obr==='zaloz')return `${B('spat','‹ Späť','link')}<h2>${NAZ[plHra]}</h2><p>${PRAV[plHra]}</p>${menoP}
  ${B('nova','🌐 Každý na svojom mobile<small>Cez internet, stačia mobilné dáta</small>','hl','net')}

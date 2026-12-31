@@ -21,7 +21,7 @@ header{display:flex;justify-content:space-between;align-items:center;font-weight
 .velkod{font-size:3.2rem;font-weight:900;letter-spacing:.16em;padding-left:.16em;line-height:1;color:var(--z)}
 .qr{background:#fff;padding:12px;border-radius:12px;width:190px;height:190px;margin:4px auto}.qr svg{display:block;width:100%;height:100%}.adr{font-weight:800;color:var(--z);overflow-wrap:anywhere;font-size:1.15rem}
 .hraci{display:flex;flex-direction:column;gap:6px}.hr{display:flex;align-items:center;gap:10px;background:var(--p);border-radius:12px;padding:8px 14px;min-height:46px}.hr b{flex:1;overflow-wrap:anywhere}.hr span{color:var(--m);font-size:.95rem}.hr.off{opacity:.45}.hr .x{width:auto;min-height:40px;padding:4px 12px;background:none}
-.riad{display:flex;gap:8px}.riad button{width:auto}
+.riad{display:flex;gap:8px}.riad button{width:auto;white-space:nowrap}.riad input{flex:1;min-width:0}
 .seg{display:flex;gap:6px;background:#0a1829;padding:5px;border-radius:16px}.seg button{background:none;padding:10px 6px;font-size:.98rem;line-height:1.2;border-radius:12px}.on,.seg .on{background:var(--z);color:#1c1a10}
 .stred{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;text-align:center}
 .slovo{font-size:clamp(1.9rem,10vw,3.1rem);font-weight:900;line-height:1.1;overflow-wrap:anywhere;color:var(--z)}.slovo small{display:block;font-size:1rem;color:var(--l);font-weight:500;margin-top:8px}.slovo.zle{color:var(--c)}
