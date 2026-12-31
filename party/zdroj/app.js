@@ -12,6 +12,8 @@ let meno=citaj('meno')||'';
 
 /* ================= HRA (beží len v mobile hostiteľa) ================= */
 let G=null;
+/* hry s kartami: ktoré druhy kariet v nich chodia */
+const KARTY={pij:['kto','ab','vsetci','nikdy','uloha','reflex'],nik:['nikdy'],kzn:['kto']};
 const novaHra=(typ,kod)=>({typ,kod,host:ja,faza:'lobby',hra:'pod',o:{k:1,vie:true,tema:-1},pl:[],hraju:[],kolo:0,pouz:[]});
 const hrac=id=>G.pl.find(p=>p.id===id);
 function pridaj(id,m){
@@ -23,7 +25,7 @@ function start(){
  const h=G.pl.filter(p=>p.on||G.typ==='jeden').map(p=>p.id);
  if(h.length<(G.hra==='cel'?2:3))return;
  G.hraju=h;G.kolo++;G.L={i:0,vid:false};
- if(G.hra==='pij'){G.pil={};G.d=null;G.faza='pij';karta()}
+ if(KARTY[G.hra]){G.pil={};G.d=null;G.faza='pij';karta()}
  else if(G.hra==='pod'){
   const v=[];TEMY.forEach((t,ti)=>{if(G.o.tema<0||G.o.tema===ti)t.w.forEach((_,wi)=>v.push(ti+'.'+wi))});
   let f=v.filter(x=>!G.pouz.includes(x));if(!f.length){G.pouz=G.pouz.filter(x=>!v.includes(x));f=v}
@@ -44,7 +46,7 @@ function spocitaj(){const c=G.c,vol=()=>G.hraju.filter(i=>!c.hotovi.includes(i)&
 function karta(){
  if(G.typ!=='jeden')G.hraju=G.pl.filter(p=>p.on).map(p=>p.id);
  if(G.hraju.length<2){G.faza='lobby';return}
- const typy=(G.typ==='jeden'?['kto','ab','vsetci','uloha']:['kto','ab','vsetci','uloha','reflex']).filter(t=>!G.d||t!==G.d.typ),typ=typy[nah(typy.length)];
+ const typy=KARTY[G.hra].filter((t,_,a)=>(G.typ!=='jeden'||t!=='reflex')&&(a.length===1||!G.d||t!==G.d.typ)),typ=typy[nah(typy.length)];
  const d=G.d={typ,n:(G.d?G.d.n:0)+1,odp:{},vysl:null};G.videne=G.videne||[];
  if(typ==='reflex'){d.cakaj=2500+nah(4500);return}
  let vo=PITIE[typ].map((_,i)=>i).filter(i=>!G.videne.includes(typ+i));
@@ -56,7 +58,8 @@ function vyhodnotKartu(){
  const d=G.d,o=d.odp,v={},ids=Object.keys(o),kr=G.o.sila||1;if(d.vysl)return;let spr='';
  const poc={};ids.forEach(i=>poc[o[i]]=(poc[o[i]]||0)+1);
  if(d.typ==='kto'){const m=Math.max(0,...Object.values(poc));Object.keys(poc).filter(k=>poc[k]===m).forEach(k=>v[k]=1);d.poc=poc}
- if(d.typ==='vsetci')ids.forEach(i=>{if(o[i]==='a')v[i]=1});
+ if(d.typ==='vsetci'||d.typ==='nikdy')ids.forEach(i=>{if(o[i]==='a')v[i]=1});
+ if(d.typ==='nikdy'&&ids.length>2&&Object.keys(v).length===1){v[Object.keys(v)[0]]=2;spr='Jediný človek z partie, pije dvojnásobne!'}
  if(d.typ==='ab'){const a=poc.a||0,b=poc.b||0;d.poc={a,b};
   if(a===b&&a){ids.forEach(i=>v[i]=1);spr='Nerozhodne, pijú všetci!'}else if(!a||!b)spr='Všetci rovnako, nikto nepije.';else ids.forEach(i=>{if(o[i]===(a<b?'a':'b'))v[i]=1})}
  if(d.typ==='reflex'){const ok=ids.filter(i=>o[i]<90000).sort((x,y)=>o[x]-o[y]);ids.forEach(i=>{if(o[i]>=90000)v[i]=2});if(ok.length>1)v[ok[ok.length-1]]=1;d.casy=Object.assign({},o)}
@@ -98,7 +101,7 @@ function vyhod(id){
   if(p.zacina===id)p.zacina=G.hraju[0];
   if(!p.kto.length||G.hraju.length<3)G.faza='lobby';
   else if(G.faza==='hlas'&&G.hraju.every(i=>p.hlasy[i]))vyhodnot();
- }else if(G.hra==='pij'){const d=G.d;delete d.odp[id];for(const k in d.odp)if(d.odp[k]===id)delete d.odp[k];if(!d.vysl){if(d.kto===id)karta();else if(kartaHotova())vyhodnotKartu()}}
+ }else if(KARTY[G.hra]){const d=G.d;delete d.odp[id];for(const k in d.odp)if(d.odp[k]===id)delete d.odp[k];if(!d.vysl){if(d.kto===id)karta();else if(kartaHotova())vyhodnotKartu()}}
  else skusHru();
 }
 /* m={a,v}; kto = hráč, od ktorého to prišlo */
@@ -108,7 +111,7 @@ function akcia(kto,m){
  case'meno':pridaj(kto,v);break;
  case'tu':{const p=hrac(kto);if(p)p.on=true;break}
  case'odist':vyhod(kto);break;
- case'typ':if(h&&G.faza==='lobby')G.hra=['cel','pij'].includes(v)?v:'pod';break;
+ case'typ':if(h&&G.faza==='lobby')G.hra=v==='cel'||KARTY[v]?v:'pod';break;
  case'k':if(h)G.o.k=+v;break;
  case'sila':if(h)G.o.sila=+v===2?2:1;break;
  case'dalsia':if(G.faza==='pij'&&(hra||h)&&+v===G.d.n&&(G.d.vysl||h||G.typ==='jeden'))karta();break;
@@ -136,7 +139,7 @@ function akcia(kto,m){
 function pohlad(id){
  const s={kod:G.kod,typ:G.typ,faza:G.faza,hra:G.hra,o:G.o,host:G.host,kolo:G.kolo,hraju:G.hraju,ja:id,pl:G.pl.map(p=>({id:p.id,meno:p.meno,body:p.body,on:p.on}))};
  const hr=G.hraju.includes(id);if(G.faza==='lobby')return s;
- if(G.hra==='pij'){const d=G.d;s.pil=G.pil;s.d={typ:d.typ,n:d.n,txt:d.txt,kto:d.kto,cakaj:d.cakaj,moj:d.odp[id]==null?null:d.odp[id],hotovi:Object.keys(d.odp),vysl:d.vysl,spr:d.spr,poc:d.poc,casy:d.casy}}
+ if(KARTY[G.hra]){const d=G.d;s.pil=G.pil;s.d={typ:d.typ,n:d.n,txt:d.txt,kto:d.kto,cakaj:d.cakaj,moj:d.odp[id]==null?null:d.odp[id],hotovi:Object.keys(d.odp),vysl:d.vysl,spr:d.spr,poc:d.poc,casy:d.casy}}
  else if(G.hra==='pod'){const p=G.p,k=p.kto.includes(id);
   s.p={tema:p.tema,zacina:p.zacina,k:p.kto.length};
   if(hr){s.p.som=k&&p.vie;s.p.slovo=k?(p.vie?null:p.ine):p.slovo}
@@ -230,8 +233,8 @@ const M=id=>{const p=S.pl.find(p=>p.id===id);return p?esc(p.meno):'?'};
 const pole=(id,ph,max,x='')=>`<input id="${id}" data-i="${id}" placeholder="${esc(ph)}" maxlength="${max}" value="${esc(vstup[id]||'')}" autocomplete="off" ${x}>`;
 const qr=u=>{const q=qrcode(0,'M');q.addData(u);q.make();return `<div class="qr">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>`};
 const prep=(a,moz,vyb)=>`<div class="seg">${moz.map(([v,t])=>B(a,t,String(v)===String(vyb)?'on':'',v)).join('')}</div>`;
-const NAZ={pod:'🕵️ Podvodník',cel:'🤔 Čelovka',pij:'🍻 Kto pije?'};
-const PRAV={pod:'Všetci dostanú rovnaké slovo, podvodník nie. Každý povie k slovu jednu vec a potom hlasujete, kto klame.',cel:'Každý vymyslí postavu niekomu inému. Ty vidíš postavy všetkých okrem svojej a otázkami na áno alebo nie zisťuješ, kto si.',pij:'Na všetkých mobiloch sa ukáže rovnaká karta: tajné hlasovanie, menšina pije, reflexy alebo úloha. Appka povie, kto pije a koľko dúškov. Funguje to aj s nealkom.'};
+const NAZ={pod:'🕵️ Podvodník',cel:'🤔 Čelovka',pij:'🍻 Kto pije?',nik:'🙊 Nikdy som',kzn:'👉 Kto z nás'};
+const PRAV={pod:'Všetci dostanú rovnaké slovo, podvodník nie. Každý povie k slovu jednu vec a potom hlasujete, kto klame.',cel:'Každý vymyslí postavu niekomu inému. Ty vidíš postavy všetkých okrem svojej a otázkami na áno alebo nie zisťuješ, kto si.',pij:'Na všetkých mobiloch sa ukáže rovnaká karta: tajné hlasovanie, menšina pije, reflexy alebo úloha. Appka povie, kto pije a koľko dúškov. Funguje to aj s nealkom.',nik:'Ukáže sa veta „Nikdy som…“. Kto to už urobil, prizná sa a pije. Kto to jediný urobil, pije dvojnásobne.',kzn:'Všetci naraz tajne hlasujú, na koho veta sedí najviac. Kto dostane najviac hlasov, pije.'};
 function vDomov(){
  const menoP=`<label>Tvoje meno</label>${pole('meno','Napr. Simon',16)}`;
  if(KLIENT_LAN)return `<h1>Párty hry</h1>${sprava?`<div class="info">${esc(sprava)}</div>`:''}${menoP}${B('lanpripoj','Pripojiť sa k hre','hl')}`;
@@ -240,7 +243,7 @@ function vDomov(){
  ${B('nova','🌐 Každý na svojom mobile<small>Cez internet, stačia mobilné dáta</small>','hl','net')}
  ${AND?B('nova','📶 Každý na svojom mobile bez internetu<small>Ty zapneš hotspot, ostatní sa pripoja k tebe</small>','hl z','lan'):`<div class="info">📶 Bez internetu na viacerých mobiloch: hru musí založiť <b>Android appka</b>. Ostatným stačí prehliadač, aj na iPhone.${/Android/i.test(navigator.userAgent)?`<a class="btn" href="Party-hry.apk" download>Stiahnuť Android appku</a>`:''}</div>`}
  ${B('nova','📱 Všetci na jednom mobile<small>Mobil si podávate, internet netreba</small>','hl f','jeden')}`;
- return `<h1>Párty hry</h1>${sprava?`<div class="info">${esc(sprava)}</div>`:''}${B('vyber','<i>🕵️</i><span>Podvodník<small>Jeden z vás nepozná slovo. Kto to je?</small></span>','karta a','pod')}${B('vyber','<i>🤔</i><span>Čelovka<small>Všetci vedia, kto si. Len ty nie.</small></span>','karta b','cel')}${B('vyber','<i>🍻</i><span>Kto pije?<small>Hlasujte, plňte úlohy a buďte rýchli.</small></span>','karta p','pij')}${B('kpripoj','Pripojiť sa kódom','hl t')}`;
+ return `<h1>Párty hry</h1>${sprava?`<div class="info">${esc(sprava)}</div>`:''}${B('vyber','<i>🕵️</i><span>Podvodník<small>Jeden z vás nepozná slovo. Kto to je?</small></span>','karta a','pod')}${B('vyber','<i>🤔</i><span>Čelovka<small>Všetci vedia, kto si. Len ty nie.</small></span>','karta b','cel')}${B('vyber','<i>🍻</i><span>Kto pije?<small>Hlasujte, plňte úlohy a buďte rýchli.</small></span>','karta p','pij')}${B('vyber','<i>🙊</i><span>Nikdy som<small>Kto to už urobil, prizná sa.</small></span>','karta n','nik')}${B('vyber','<i>👉</i><span>Kto z nás<small>Tajne hlasujte, na koho to sedí.</small></span>','karta k','kzn')}${B('kpripoj','Pripojiť sa kódom','hl t')}`;
 }
 function vLobby(){const host=rezim==='host',jeden=S.typ==='jeden',min=S.hra==='cel'?2:3,n=S.pl.filter(p=>p.on||jeden).length;
  let h=`<h2>${jeden?'Kto hrá?':'Miestnosť'}</h2>`;
@@ -249,8 +252,8 @@ function vLobby(){const host=rezim==='host',jeden=S.typ==='jeden',min=S.hra==='c
   h+=`<div class="box"><b>1. Zapni na tomto mobile hotspot</b>${B('hotspot','Otvoriť nastavenia hotspotu','t')}<b>2. Ostatní sa pripoja na tvoju Wi-Fi</b><p class="m">Keď mobil napíše, že sieť nemá internet, dajte zostať pripojený.</p><b>3. Naskenujú kód alebo napíšu adresu do prehliadača</b>${u?`<div class="c">${qr(u)}<div class="adr">${u}</div>${adresy.length>1?`<p class="m">Ak nejde, skúste: ${adresy.slice(1).map(a=>'http://'+a+':8090').join(', ')}</p>`:''}</div>`:'<p class="m">Čakám na zapnutie hotspotu…</p>'}</div>`}
  h+=`<div class="hraci">${S.pl.map(p=>`<div class="hr ${p.on||jeden?'':'off'}"><b>${esc(p.meno)}</b><span>${p.body} b.</span>${host&&p.id!==S.host?istB('vyhod','✕','x',p.id):''}</div>`).join('')}</div>`;
  if(jeden)h+=`<div class="riad">${pole('novy','Meno ďalšieho hráča',16)}${B('pridaj','Pridať','t')}</div>`;
- if(host){h+=prep('typ',[['pod',NAZ.pod],['cel',NAZ.cel],['pij',NAZ.pij]],S.hra)+`<p class="m">${PRAV[S.hra]}</p>`;
-  if(S.hra==='pij')h+=`<label>Koľko sa pije</label>${prep('sila',[[1,'Pohoda, 1 až 2 dúšky'],[2,'Silvester, dvojnásobok']],S.o.sila||1)}`;
+ if(host){h+=`<div class="viac">${prep('typ',Object.entries(NAZ),S.hra)}</div>`+`<p class="m">${PRAV[S.hra]}</p>`;
+  if(KARTY[S.hra])h+=`<label>Koľko sa pije</label>${prep('sila',[[1,'Pohoda, 1 až 2 dúšky'],[2,'Silvester, dvojnásobok']],S.o.sila||1)}`;
   if(S.hra==='pod')h+=`<label>Vidí podvodník, že je mimo?</label>${prep('vie',[['1','Áno, vidí PODVODNÍK'],['0','Nie, dostane len podobné slovo']],S.o.vie?'1':'0')}<p class="m">${S.o.vie?'Podvodník vie, že klame, a musí zapadnúť.':'Nikto nevie, či nie je podvodník práve on. Napríklad všetci majú Titanic a jeden Avatar.'}</p><label>Počet podvodníkov</label>${prep('k',[[1,'1'],[2,'2'],[3,'3']],S.o.k)}${S.o.k>1?'<p class="m">Dvaja sa dajú od 5 hráčov, traja od 7.</p>':''}<label>Téma</label><select data-s="tema"><option value="-1">🎲 Všetko</option>${TEMY.map((t,i)=>`<option value="${i}" ${S.o.tema===i?'selected':''}>${t.e} ${t.n}</option>`).join('')}</select>`;
   h+=n<min?`<button class="hl" disabled>Treba aspoň ${min} hráčov</button>`:B('start','Začať hru','hl')}
  else h+=`<div class="info">Hrá sa ${NAZ[S.hra]}. Čakáme, kým hostiteľ začne.</div>`;
@@ -291,8 +294,8 @@ function vPij(){const d=S.d,host=rezim==='host',jeden=S.typ==='jeden',on=S.hraju
  if(S.faza==='koniec'){const z=S.pl.slice().sort((a,b)=>(S.pil[b.id]||0)-(S.pil[a.id]||0));
   return `<h2>Dopité!</h2>${jeden?'':`<div class="hraci">${z.map((p,i)=>`<div class="hr"><b>${i===0&&S.pil[p.id]?'👑 ':''}${esc(p.meno)}</b><span>${dus(S.pil[p.id]||0)}</span></div>`).join('')}</div>`}<div class="info">Dajte si všetci pohár vody.</div>${host?B('start','Hrať znova','hl')+B('lobby','Zmeniť hru alebo hráčov','hl t'):''}`}
  const kon=host?istB('dopite','Skončiť hru','link'):'',ot=(m,t)=>`<div class="kolo">${m}</div><div class="otaz">${t}</div>`;
- const hl=d.typ==='kto'?ot('Kto z nás',`Kto z nás ${esc(d.txt)}?`):d.typ==='ab'?ot('Menšina pije','Čo by si si vybral/a?'):d.typ==='vsetci'?ot('Priznaj sa',`Pije každý, kto ${esc(d.txt)}.`):d.typ==='uloha'?ot('Úloha pre hráča '+M(d.kto),esc(d.txt)):ot('Reflexy','Ťukni, keď tlačidlo zozelenie. Najpomalší pije, kto ťukne skôr, pije dvojnásobne.');
- if(jeden){const t={kto:'Na tri naraz ukážte prstom. Na koho ukazuje najviac ľudí, ten pije.',ab:'Na tri zdvihnite ľavú ruku za prvé, pravú za druhé. Menšina pije.',vsetci:'Buďte úprimní.',uloha:'Splní a určí, kto pije dva dúšky. Nesplní a pije ich sám.'}[d.typ];
+ const hl=d.typ==='kto'?ot('Kto z nás',`Kto z nás ${esc(d.txt)}?`):d.typ==='ab'?ot('Menšina pije','Čo by si si vybral/a?'):d.typ==='vsetci'?ot('Priznaj sa',`Pije každý, kto ${esc(d.txt)}.`):d.typ==='nikdy'?ot('Nikdy som',`Nikdy som ${esc(d.txt)}.`):d.typ==='uloha'?ot('Úloha pre hráča '+M(d.kto),esc(d.txt)):ot('Reflexy','Ťukni, keď tlačidlo zozelenie. Najpomalší pije, kto ťukne skôr, pije dvojnásobne.');
+ if(jeden){const t={kto:'Na tri naraz ukážte prstom. Na koho ukazuje najviac ľudí, ten pije.',ab:'Na tri zdvihnite ľavú ruku za prvé, pravú za druhé. Menšina pije.',vsetci:'Buďte úprimní.',nikdy:'Kto to už urobil, pije.',uloha:'Splní a určí, kto pije dva dúšky. Nesplní a pije ich sám.'}[d.typ];
   return `<div class="stred">${hl}${d.typ==='ab'?`<div class="mriez"><div class="info"><b>${esc(d.txt[0])}</b></div><div class="info"><b>${esc(d.txt[1])}</b></div></div>`:''}<p class="m">${t}</p>${B('dalsia','Ďalšia karta','hl',d.n)}</div>${kon}`}
  if(d.vysl){const p=Object.keys(d.vysl),ja1=d.vysl[ja];
   let det='';
@@ -304,6 +307,7 @@ function vPij(){const d=S.d,host=rezim==='host',jeden=S.typ==='jeden',on=S.hraju
  if(d.typ==='kto')t=`<div class="mriez">${S.hraju.map(i=>B('odp',M(i),d.moj===i?'on':'',i)).join('')}</div>`;
  if(d.typ==='ab')t=['a','b'].map((k,i)=>B('odp',esc(d.txt[i]),'velke '+(d.moj===k?'on':''),k)).join('');
  if(d.typ==='vsetci')t=`<div class="mriez">${B('odp','🍺 Pijem','velke '+(d.moj==='a'?'on':''),'a')}${B('odp','😇 Ja nie','velke '+(d.moj==='b'?'on':''),'b')}</div>`;
+ if(d.typ==='nikdy')t=`<div class="mriez">${B('odp','🍺 Ja už áno','velke '+(d.moj==='a'?'on':''),'a')}${B('odp','🙊 Nikdy','velke '+(d.moj==='b'?'on':''),'b')}</div>`;
  if(d.typ==='uloha')t=d.kto===ja?`<label>Splnené! ${dus(2*(S.o.sila||1))} pije:</label><div class="mriez">${S.hraju.filter(i=>i!==ja).map(i=>B('odp',M(i),'',i)).join('')}</div>${B('odp','Nesplnené, pijem ja','hl','nie')}`:`<div class="info">Keď to ${M(d.kto)} splní, vyberie, kto pije. Inak pije sám hráč.</div>`;
  if(d.typ==='reflex'){
   if(refl.n!==d.n){refl={n:d.n,od:0};clearTimeout(reflT);const n=d.n;reflT=setTimeout(()=>{if(refl.n===n&&refl.od===0&&S&&S.d&&S.d.n===n){refl.od=1;kresli();requestAnimationFrame(()=>{refl.od=performance.now()})}},d.cakaj)}
@@ -319,7 +323,7 @@ function kresli(){
  else if(!S)h=`<div class="stred"><div class="toc"></div><p>${esc(stav)}</p>${B('von','Zrušiť','link')}</div>`;
  else{h=`<header>${istB('von','Odísť','link')}<span>${S.typ==='net'?S.kod:''}</span></header>${stav?`<div class="info zlta">${esc(stav)}</div>`:''}`;
   const divak=S.typ!=='jeden'&&S.faza!=='lobby'&&!S.hraju.includes(ja);
-  h+=S.faza==='lobby'?vLobby():divak&&(S.hra!=='cel'&&S.faza!=='koniec')?cakaj()+pata():S.hra==='pij'?vPij():S.hra==='pod'?vPod():vCel()}
+  h+=S.faza==='lobby'?vLobby():divak&&(S.hra!=='cel'&&S.faza!=='koniec')?cakaj()+pata():KARTY[S.hra]?vPij():S.hra==='pod'?vPod():vCel()}
  if(h===stare)return;stare=h;
  const el=document.activeElement,fid=el&&el.id,ss=el&&el.selectionStart,y=scrollY,R=document.getElementById('app');
  R.innerHTML=h;

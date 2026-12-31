@@ -34,3 +34,4 @@ header{display:flex;justify-content:space-between;align-items:center;font-weight
 .pata{margin-top:auto}.toc{width:44px;height:44px;border:5px solid #38587c;border-top-color:var(--z);border-radius:50%;margin:auto;animation:t 1s linear infinite}@keyframes t{to{transform:rotate(1turn)}}
 .karta.p{background:var(--t)}.otaz{font-size:1.65rem;font-weight:800;line-height:1.2;text-align:center;margin:6px 0 10px;overflow-wrap:anywhere}.velke{min-height:110px;font-size:1.25rem}
 .reflex{min-height:42vh;font-size:2.4rem;font-weight:900;background:var(--c);color:#2a0b05;border-radius:22px;touch-action:manipulation;user-select:none;-webkit-user-select:none}.reflex.teraz{background:#3ddc6b;color:#052410}.reflex.hot{background:var(--p);color:var(--l);display:flex;align-items:center;justify-content:center}
+.karta{padding:16px 18px}.karta.n{background:#b79cff}.karta.k{background:#7cc4ff}.viac .seg{flex-wrap:wrap}.viac .seg button{flex:1 1 45%;width:auto}
