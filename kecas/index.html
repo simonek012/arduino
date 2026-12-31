@@ -407,6 +407,7 @@ dialog::backdrop{background:#110722ba;backdrop-filter:blur(4px)}
 .codebox{background:#2a155d96;border:2px solid #a686f1;border-radius:22px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
 .codebox strong{font-size:3rem;letter-spacing:.18em;line-height:1;color:var(--sun);padding-left:.18em}
 .olink{font-size:.85rem;color:var(--pale);overflow-wrap:anywhere;user-select:all}
+.codebox.lan b{margin-top:6px}.codebox .adr{font-size:1.35rem;letter-spacing:.02em;padding:0;user-select:all}
 .muted{color:var(--pale);font-size:.92rem}
 .center{text-align:center}.big{font-size:1.25rem;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:16px}
@@ -830,7 +831,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   function help(fromPause = false) {
     openSheet("Ako hrať", `<div class="howto">
  <h3>${ic("mix")} Namiešajte si hru</h3>
- <p><b>Online:</b> jeden založí miestnosť, ostatní sa pripoja cez odkaz alebo kód a každý tipuje na svojom mobile. Body sa rátajú samy. Hostiteľ musí mať hru počas hrania otvorenú.</p><p><b>Na jednom mobile:</b> stačí vám jeden mobil. Zapnite ľubovoľné módy. Pri hre na body zadajte počet hráčov. Bez bodovania môžete prejsť všetky vybrané karty.</p>
+ <p><b>Online:</b> jeden založí miestnosť, ostatní sa pripoja cez odkaz alebo kód a každý tipuje na svojom mobile. Body sa rátajú samy. Hostiteľ musí mať hru počas hrania otvorenú.</p><p><b>Bez internetu:</b> v aplikácii pre Android vyber Hrať bez internetu a zapni hotspot. Ostatní sa pripoja na tvoju Wi-Fi a naskenujú kód, stačí im prehliadač, aj na iPhone.</p><p><b>Na jednom mobile:</b> stačí vám jeden mobil. Zapnite ľubovoľné módy. Pri hre na body zadajte počet hráčov. Bez bodovania môžete prejsť všetky vybrané karty.</p>
  <p>Už poznáte pôvodnú hru? Zapnite <b>Iba nové</b>. Vo všetkých siedmich módoch spolu nájdete 1 170 nových kariet. V každom móde hra najprv ponúka karty, ktoré ste ešte nevideli.</p>
  <h3>${ic("thumb")} Na tri ukážte palce</h3>
  <p>Jeden prečíta kartu. Všetci naraz ukážu palec hore pre <b>fakt</b> alebo dole pre <b>kec</b>. V módoch Silvester, Stereotypy, Bizár a Stredná Európa odhalí odpoveď hra.</p>
@@ -1103,8 +1104,73 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       this.emit("close");
     }
   }
+  const LAN_PORT = "8091", KLIENT_LAN = location.protocol === "http:" && location.port === LAN_PORT;
+  const vieLan = () => !!(window.KecasAndroid && KecasAndroid.lanZapni);
+  class LanHost {
+    constructor(p, kod) {
+      this.p = p;
+      this.ok = KecasAndroid.lanZapni(kod, p.id);
+      this.f = window.kecasLan = (j) => p.recv(j);
+    }
+    posli(to, j) {
+      if (to !== this.p.id) KecasAndroid.lanPosli(to, j);
+    }
+    reconnect() {
+    }
+    end() {
+      if (window.kecasLan === this.f) {
+        window.kecasLan = null;
+        KecasAndroid.lanVypni();
+      }
+    }
+  }
+  class LanHrac {
+    constructor(p) {
+      this.p = p;
+      this.po = -1;
+      this.loop();
+    }
+    async loop() {
+      while (!this.koniec) {
+        const c = new AbortController(), t = setTimeout(() => c.abort(), 12e3);
+        this.c = c;
+        try {
+          const r = await fetch("/g?id=" + this.p.id + "&po=" + this.po, { cache: "no-store", signal: c.signal });
+          if (!r.ok) throw 0;
+          const j = await r.json();
+          if (this.koniec) return;
+          this.po = j.n;
+          if (!this.p.open) {
+            this.p.open = true;
+            this.p.emit("open");
+          }
+          j.m.forEach((x) => this.p.recv(x));
+        } catch (_) {
+          await new Promise((r) => setTimeout(r, 700));
+        }
+        clearTimeout(t);
+      }
+    }
+    async posli(to, j) {
+      for (let i = 0; i < 3 && !this.koniec; i++) {
+        try {
+          const r = await fetch("/s?do=" + to, { method: "POST", body: j, cache: "no-store" });
+          if (r.ok) return;
+        } catch (_) {
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+    reconnect() {
+      if (this.c) this.c.abort();
+    }
+    end() {
+      this.koniec = true;
+      if (this.c) this.c.abort();
+    }
+  }
   class Peer extends Ev {
-    constructor(id, room, host) {
+    constructor(id, room, host, lan) {
       super();
       this.id = id;
       this.host = host;
@@ -1116,6 +1182,23 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       this.got = /* @__PURE__ */ new Set();
       this.stN = {};
       this.mq = [];
+      if (lan) {
+        setTimeout(() => {
+          if (this.destroyed) return;
+          this.lan = host ? new LanHost(this, room) : new LanHrac(this);
+          this.mq = [this.lan];
+          if (host) {
+            if (this.lan.ok) {
+              this.open = true;
+              this.emit("open");
+            } else this.emit("error", { type: "lan" });
+          } else setTimeout(() => {
+            if (!this.open && !this.destroyed) this.emit("error", { type: "lanhrac" });
+          }, 9e3);
+          this.tm = setInterval(() => this.tick(), 1e3);
+        }, 0);
+        return;
+      }
       this.start(room).catch(() => this.emit("error", { type: "crypto" }));
     }
     async start(room) {
@@ -1152,6 +1235,10 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       m.from = this.id;
       m.sess = this.sess;
       m.n = ++this.n;
+      if (this.lan) {
+        this.lan.posli(to, JSON.stringify(m));
+        return;
+      }
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const c = await sifruj(this.key, iv, new TextEncoder().encode(JSON.stringify(m)));
       const out = new Uint8Array(12 + c.length);
@@ -1163,7 +1250,14 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     }
     async recv(b) {
       let m;
-      try {
+      if (this.lan) {
+        try {
+          m = typeof b === "string" ? JSON.parse(b) : b;
+        } catch (_) {
+          return;
+        }
+        if (!m || typeof m !== "object") return;
+      } else try {
         b = new Uint8Array(b);
         m = JSON.parse(new TextDecoder().decode(await desifruj(this.key, b.slice(0, 12), b.slice(12))));
       } catch (_) {
@@ -1318,7 +1412,9 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ"[x % 24]).join("");
   const myName = () => O && O.name || "";
   const WEB = "https://simonek012.github.io/arduino/kecas/";
-  const joinUrl = (c) => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : WEB) + "?r=" + c;
+  let adresy = [];
+  const lanAdr = () => adresy[0] ? "http://" + adresy[0] + ":" + LAN_PORT + "/" : "";
+  const joinUrl = (c) => O && O.lan ? lanAdr() + "?r=" + c : (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : WEB) + "?r=" + c;
   function setUrl(u) {
     try {
       history.replaceState(null, "", u);
@@ -1352,7 +1448,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       } catch (_) {
       }
     }
-    peer = new Peer(id, O.code, O.role === "host");
+    peer = new Peer(id, O.code, O.role === "host", KLIENT_LAN || !!O.lan);
     peer.on("gone", () => opaint('<section class="frame setup"><div class="setupbody"><h1>Hra beží v inom okne</h1><p>Toto okno môžeš zavrieť.</p></div></section>'));
     peer.on("open", onOpen);
     peer.on("disconnected", () => {
@@ -1385,6 +1481,14 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
         }, 3e3);
         return;
       }
+      if (e.type === "lan") {
+        status("Hru bez internetu sa nepodarilo zapnúť. Zavri appku, otvor ju znova a skús to ešte raz.");
+        return;
+      }
+      if (e.type === "lanhrac") {
+        status("Hostiteľ neodpovedá. Skontroluj, či je tento mobil na jeho Wi-Fi. Skúšam ďalej…");
+        return;
+      }
       if (e.type === "blok") {
         status("Táto sieť spojenie blokuje. Skús mobilné dáta alebo inú Wi-Fi, prípadne vypni VPN a blokovanie reklám. Skúšam ďalej…");
         return;
@@ -1392,7 +1496,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       status("Chyba spojenia: " + e.type);
     });
   }
-  const VER = "9";
+  const VER = "10";
   if (/^https?:$/.test(location.protocol)) fetch("verzia.txt", { cache: "no-store" }).then((r) => r.ok ? r.text() : VER).then((v) => {
     v = v.trim();
     const p = new URLSearchParams(location.search);
@@ -1404,7 +1508,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   });
   var vyzva = null;
   function vApke() {
-    return !/^https?:$/.test(location.protocol) || /KecasApp/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    return KLIENT_LAN || !/^https?:$/.test(location.protocol) || /KecasApp/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   }
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
@@ -1433,13 +1537,28 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     }).catch(() => {
     });
   }
-  function hostCreate(name, length) {
-    O = { role: "host", code: newCode(), pid: rid(10), name, length, players: [{ pid: "", name }], phase: "lobby", votes: {} };
+  function hladajAdresy() {
+    if (!O || O.role !== "host" || !O.lan || !vieLan()) return;
+    let n = [];
+    try {
+      n = JSON.parse(KecasAndroid.lanAdresy());
+    } catch (_) {
+    }
+    if (n.join() !== adresy.join()) {
+      adresy = n;
+      if (O.phase === "lobby") render();
+    }
+  }
+  setInterval(hladajAdresy, 1500);
+  function hostCreate(name, length, lan) {
+    O = { role: "host", code: newCode(), pid: rid(10), name, length, lan: !!lan, players: [{ pid: "", name }], phase: "lobby", votes: {} };
     O.players[0].pid = O.pid;
     osave();
     hostOpen();
   }
   function hostOpen() {
+    if (O.lan && !vieLan()) O.lan = false;
+    hladajAdresy();
     mkPeer(PFX + O.code, () => {
       status("");
       render();
@@ -1727,7 +1846,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
  ${field("oname", "Tvoje meno", myName())}
  <div class="durations"><h2>Dĺžka hry</h2><div class="choices">${SERIES.map(([l, n], i) => btn("olen", `<strong>${l}</strong><small>cca ${nCards(n)}</small>`, "duration", `data-o="olen" data-n="${i}" aria-pressed="${L === i}"`)).join("")}</div></div>
  <p class="muted">Módy: ${s.modes.map((i) => esc(modes[i][0])).join(", ")}</p>
- <div class="setupend">${btn("ocreate", ic("people") + "Založiť miestnosť", "primary", 'data-o="ocreate"')}${btn("home", "Upraviť módy", "link free")}</div></div></section>`;
+ <div class="setupend">${btn("ocreate", ic("people") + "Založiť miestnosť", "primary", 'data-o="ocreate"')}${vieLan() ? btn("olan", ic("phone") + "Hrať bez internetu (hotspot)", "primary mint", 'data-o="olan"') : !KLIENT_LAN && /Android/.test(navigator.userAgent) ? '<p class="muted center">Na chate bez signálu? S <a href="Kecas.apk" style="color:inherit">appkou Kecáš?</a> sa dá hrať na viacerých mobiloch cez hotspot aj bez internetu.</p>' : ""}${btn("home", "Upraviť módy", "link free")}</div></div></section>`;
   }
   function joinHtml(code) {
     return `<section class="frame setup">${nav(circle("ohome", "back", "Späť"), rules(), "<b>Pripojiť sa</b>")}
@@ -1743,12 +1862,18 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     q.make();
     return q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   }
+  function lanBox(st) {
+    const u = lanAdr();
+    return `<div class="codebox lan"><b>1. Zapni na tomto mobile hotspot</b>${btn("ohotspot", ic("phone") + "Nastavenia hotspotu", "primary mint", 'data-o="ohotspot"')}
+ <b>2. Ostatní sa pripoja na tvoju Wi-Fi</b><span class="muted">Ak mobil hlási, že sieť nemá internet, treba zostať pripojený. Ak sa stránka neotvorí, pomôže vypnúť mobilné dáta.</span>
+ <b>3. Naskenujú kód alebo napíšu adresu</b>${u ? `<div class="qr" role="img" aria-label="QR kód na pripojenie">${qrSvg(joinUrl(st.code))}</div><strong class="adr">${esc(u.slice(7, -1))}</strong>${adresy.length > 1 ? `<span class="muted">Ak to nejde, skús ${esc(adresy.slice(1).map((a) => a + ":" + LAN_PORT).join(" alebo "))}</span>` : ""}` : '<span class="muted">Kód sa tu ukáže, keď bude hotspot zapnutý.</span>'}</div>`;
+  }
   function lobbyHtml(st, isHost) {
     const url = joinUrl(st.code);
     return `<section class="frame setup">${nav(circle("oleave", "x", "Odísť z hry"), rules(), "<b>Čakáreň</b>")}
- <div class="setupbody"><div class="codebox"><small>Kód hry</small><strong>${st.code}</strong>
+ <div class="setupbody">${isHost && O.lan ? lanBox(st) : `<div class="codebox"><small>Kód hry</small><strong>${st.code}</strong>
  <div class="qr" role="img" aria-label="QR kód na pripojenie">${qrSvg(url)}</div><span class="muted">Naskenuj fotoaparátom mobilu</span>
- ${isHost ? `<span class="olink">${esc(url)}</span>${btn("oshare", ic("people") + "Poslať odkaz kamarátom", "primary mint", 'data-o="oshare"')}` : `<span>Hostiteľ: ${esc(st.host)}</span>`}</div>
+ ${isHost ? `<span class="olink">${esc(url)}</span>${btn("oshare", ic("people") + "Poslať odkaz kamarátom", "primary mint", 'data-o="oshare"')}` : `<span>Hostiteľ: ${esc(st.host)}</span>`}</div>`}
  <div class="row"><h2>Hráči</h2><span class="muted">${st.players.length} / 12</span></div>
  <div class="hitgrid">${st.players.map((p, i) => `<div class="hit ${p.on ? "" : "off"}" aria-pressed="${p.pid === O.pid}"><span>${esc(p.name)}${i === 0 ? " 👑" : ""}</span><b>${p.on ? "●" : "○"}</b></div>`).join("")}</div>
  <p class="muted" id="ostatus"></p>
@@ -1851,7 +1976,11 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       beep("click");
       return;
     }
-    if (a === "ocreate") {
+    if (a === "ohotspot") {
+      KecasAndroid.hotspot();
+      return;
+    }
+    if (a === "ocreate" || a === "olan") {
       const n = $("#oname").value.trim();
       if (!n) {
         $("#oname").focus();
@@ -1859,7 +1988,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       }
       const L = O && O.length != null ? O.length : s.length;
       s.game = null;
-      hostCreate(n, L);
+      hostCreate(n, L, a === "olan");
       return;
     }
     if (a === "ojoin") {
@@ -1931,6 +2060,11 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   const _action = action;
   action = function(b) {
     const a = b.dataset.a;
+    if (a === "online" && KLIENT_LAN) {
+      beep("click");
+      opaint(joinHtml(""));
+      return;
+    }
     if (a === "online") {
       if (s.modes.length) {
         beep("click");
