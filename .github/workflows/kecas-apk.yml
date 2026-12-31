@@ -20,7 +20,7 @@ jobs:
           keytool -genkeypair -keystore $RUNNER_TEMP/k.jks -storepass kecas1 -keypass kecas1 -alias kecas -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Kecas"
           mkdir -p build/classes
           $BT/aapt2 compile --dir res -o build/res.zip
-          $BT/aapt2 link -o build/base.apk -I $PLAT --manifest AndroidManifest.xml build/res.zip --min-sdk-version 24 --target-sdk-version 34 --version-code $GITHUB_RUN_NUMBER --version-name 1.$GITHUB_RUN_NUMBER
+          $BT/aapt2 link -o build/base.apk -I $PLAT -A assets --manifest AndroidManifest.xml build/res.zip --min-sdk-version 24 --target-sdk-version 34 --version-code $GITHUB_RUN_NUMBER --version-name 1.$GITHUB_RUN_NUMBER
           javac --release 11 -encoding UTF-8 -classpath $PLAT -d build/classes $(find src -name '*.java')
           $BT/d8 --min-api 24 --lib $PLAT --output build $(find build/classes -name '*.class')
           (cd build && zip -q base.apk classes.dex)
