@@ -34,4 +34,4 @@ jobs:
           git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
           git add party/Party-hry.apk
           git commit -m "Party-hry.apk (zostavené automaticky)" || exit 0
-          git push
+          git pull -q --rebase && git push
