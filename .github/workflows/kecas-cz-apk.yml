@@ -1,0 +1,37 @@
+# Zostaví Android aplikáciu kecas-cz/Kecas-CZ.apk pri zmene v kecas-cz/android/ (len v pracovných vetvách claude/)
+name: Kecas CZ APK
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['kecas-cz/android/**', '.github/workflows/kecas-cz-apk.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zostaviť
+        working-directory: kecas-cz/android
+        run: |
+          set -e
+          BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+          PLAT=$ANDROID_HOME/platforms/$(ls $ANDROID_HOME/platforms | grep -E '^android-[0-9]+$' | sort -V | tail -1)/android.jar
+          keytool -genkeypair -keystore $RUNNER_TEMP/k.jks -storepass kecas1 -keypass kecas1 -alias kecas -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Kecas"
+          mkdir -p build/classes
+          $BT/aapt2 compile --dir res -o build/res.zip
+          $BT/aapt2 link -o build/base.apk -I $PLAT --manifest AndroidManifest.xml build/res.zip --min-sdk-version 24 --target-sdk-version 34 --version-code $GITHUB_RUN_NUMBER --version-name 1.$GITHUB_RUN_NUMBER
+          javac --release 11 -encoding UTF-8 -classpath $PLAT -d build/classes $(find src -name '*.java')
+          $BT/d8 --min-api 24 --lib $PLAT --output build $(find build/classes -name '*.class')
+          (cd build && zip -q base.apk classes.dex)
+          $BT/zipalign -f 4 build/base.apk build/aligned.apk
+          $BT/apksigner sign --ks $RUNNER_TEMP/k.jks --ks-pass pass:kecas1 --key-pass pass:kecas1 --out ../Kecas-CZ.apk build/aligned.apk
+          $BT/apksigner verify ../Kecas-CZ.apk
+          rm -rf build ../Kecas-CZ.apk.idsig
+      - name: Uložiť do vetvy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
+          git add kecas-cz/Kecas-CZ.apk
+          git commit -m "Kecas-CZ.apk (zostavené automaticky)" || exit 0
+          git push
