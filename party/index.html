@@ -30,7 +30,7 @@ header{display:flex;justify-content:space-between;align-items:center;font-weight
 .tajne{padding:30px 14px;min-height:210px;border:2px dashed #4d7099;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .kolo{text-align:center;font-weight:700;color:var(--m)}.mriez{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .vysl{border-radius:18px;padding:20px;text-align:center;color:#1c1a10}.vysl.ok{background:var(--t)}.vysl.zle{background:var(--c)}.vysl .slovo{color:inherit}
-.narade{background:var(--p);border-radius:16px;padding:14px;text-align:center;font-size:1.15rem}.narade.moj{background:var(--t);color:#06231d;font-weight:800}
+.po.sir{display:flex;align-items:center;gap:10px}.po.sir>div{flex:1;min-width:0}.po.sir button{width:auto;min-width:128px;padding:8px 12px;line-height:1.2}
 .postavy{display:grid;grid-template-columns:1fr 1fr;gap:8px}.po{background:var(--p);border-radius:14px;padding:12px;min-height:84px;border:3px solid transparent;overflow-wrap:anywhere}.po small{color:var(--m);display:block}.po b{font-size:1.25rem;line-height:1.15}.po.ja{background:var(--l);color:#1b2b3f}.po.ja small{color:#4b6079}.po.rad{border-color:var(--z)}
 .celo{background:var(--l);color:#1b2b3f;border-radius:18px;min-height:46vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px}.celo div{font-size:clamp(2.4rem,14vw,4.4rem);font-weight:900;line-height:1.05;overflow-wrap:anywhere}
 .pata{margin-top:auto}.toc{width:44px;height:44px;border:5px solid #38587c;border-top-color:var(--z);border-radius:50%;margin:auto;animation:t 1s linear infinite}@keyframes t{to{transform:rotate(1turn)}}
@@ -2400,14 +2400,20 @@ function start(){
   G.faza='debata';
  }else{
   const r=mies(h),ciel={};r.forEach((id,i)=>ciel[id]=r[(i+1)%r.length]);
-  G.c={ciel,post:{},rad:null,hotovi:[],vzdali:[]};G.faza='pis';
+  G.c={ciel,post:{},rad:null,hl:{},hotovi:[],vzdali:[]};G.faza='pis';
  }
 }
+/* postavu uhádol, keď to potvrdí väčšina ostatných pripojených hráčov */
+const trebaHl=id=>Math.floor(G.hraju.filter(i=>i!==id&&(hrac(i)||{}).on).length/2)+1;
+function spocitaj(){const c=G.c,vol=()=>G.hraju.filter(i=>!c.hotovi.includes(i)&&!c.vzdali.includes(i));
+ vol().forEach(i=>{const n=(c.hl[i]||[]).length;if(n&&n>=trebaHl(i))c.hotovi.push(i)});
+ const z=vol().length;if(!z||(z===1&&c.hotovi.length))koniecC()}
 function dalsi(){const h=G.hraju,c=G.c,vol=h.filter(i=>!c.hotovi.includes(i)&&!c.vzdali.includes(i));
- if(!vol.length||(vol.length===1&&h.length>1&&c.hotovi.length)){koniecC();return}
+ if(G.typ!=='jeden'){spocitaj();return}
+ if(!vol.length||(vol.length===1&&c.hotovi.length)){koniecC();return}
  let i=h.indexOf(c.rad);do i=(i+1)%h.length;while(!vol.includes(h[i]));c.rad=h[i]}
 function koniecC(){G.c.hotovi.forEach((id,i)=>{const p=hrac(id);if(p)p.body+=Math.max(1,3-i)});G.faza='koniec'}
-function skusHru(){const c=G.c;if(G.faza==='pis'&&G.hraju.every(i=>c.post[i])){G.faza='hra';c.rad=G.hraju[nah(G.hraju.length)]}}
+function skusHru(){const c=G.c;if(G.faza==='pis'&&G.hraju.every(i=>c.post[i])){G.faza='hra';if(G.typ==='jeden')c.rad=G.hraju[nah(G.hraju.length)]}}
 function vyhodnot(){
  const p=G.p,n={};Object.values(p.hlasy).forEach(v=>n[v]=(n[v]||0)+1);
  const max=Math.max(0,...Object.values(n)),top=Object.keys(n).filter(k=>n[k]===max);
@@ -2423,9 +2429,11 @@ function vyhod(id){
  if(G.hra==='cel'&&(G.faza==='pis'||G.faza==='hra')){
   const w=Object.keys(c.ciel).find(k=>c.ciel[k]===id);if(w)c.ciel[w]=c.ciel[id];delete c.ciel[id];delete c.post[id];
   c.hotovi=c.hotovi.filter(x=>x!==id);c.vzdali=c.vzdali.filter(x=>x!==id);
-  if(G.faza==='hra'&&c.rad===id)dalsi();
+  delete c.hl[id];for(const k in c.hl)c.hl[k]=c.hl[k].filter(x=>x!==id);
+  if(G.faza==='hra'&&G.typ==='jeden'&&c.rad===id)dalsi();
  }
  G.hraju=rad.filter(x=>x!==id);
+ if(G.hra==='cel'&&G.faza==='hra'&&G.typ!=='jeden'&&G.hraju.length>1)spocitaj();
  if(G.faza==='koniec'||G.faza==='lobby')return;
  if(G.hraju.length<2){G.faza='lobby';return}
  if(G.hra==='pod'){
@@ -2454,8 +2462,10 @@ function akcia(kto,m){
  case'spolu':if(h&&G.typ==='jeden'){G.p.hlasy={x:v};vyhodnot()}break;
  case'ukonci':if(h){if(G.faza==='hlas')vyhodnot();else if(G.faza==='hra')koniecC()}break;
  case'post':{const c=G.c,t=String(v||'').trim().slice(0,40);if(G.faza==='pis'&&hra&&t){c.post[c.ciel[kto]]=t;skusHru()}break}
- case'nie':if(G.faza==='hra'&&(kto===G.c.rad||h))dalsi();break;
- case'mam':case'vzdat':if(G.faza==='hra'&&kto===G.c.rad){(m.a==='mam'?G.c.hotovi:G.c.vzdali).push(kto);dalsi()}break;
+ case'uhadol':{const c=G.c;if(G.faza!=='hra'||G.typ==='jeden'||!hra||v===kto||!G.hraju.includes(v)||c.hotovi.includes(v)||c.vzdali.includes(v))break;
+  const l=c.hl[v]=c.hl[v]||[],x=l.indexOf(kto);x<0?l.push(kto):l.splice(x,1);spocitaj();break}
+ case'vzdat':if(G.faza==='hra'&&hra&&!G.c.hotovi.includes(kto)&&!G.c.vzdali.includes(kto)){G.c.vzdali.push(kto);dalsi()}break;
+ case'nie':case'mam':if(G.typ==='jeden'&&G.faza==='hra'&&kto===G.c.rad){if(m.a==='mam')G.c.hotovi.push(kto);dalsi()}break;
  }
 }
 /* čo smie vidieť daný hráč: vlastná postava ani podvodník sa mu do mobilu vôbec nepošlú */
@@ -2467,7 +2477,7 @@ function pohlad(id){
   if(hr){s.p.som=k&&p.vie;s.p.slovo=k?(p.vie?null:p.ine):p.slovo}
   if(G.faza==='hlas'){s.p.moj=p.hlasy[id]||null;s.p.hotovi=Object.keys(p.hlasy)}
   if(G.faza==='koniec')Object.assign(s.p,{kto:p.kto,slovo:p.slovo,ine:p.vie?null:p.ine,hlasy:p.hlasy,von:p.von,chyteny:p.chyteny});
- }else{const c=G.c;s.c={hotovi:c.hotovi,vzdali:c.vzdali,rad:c.rad};
+ }else{const c=G.c;s.c={hotovi:c.hotovi,vzdali:c.vzdali,rad:c.rad};if(G.faza==='hra'&&G.typ!=='jeden'){s.c.hl={};G.hraju.forEach(i=>s.c.hl[i]={n:(c.hl[i]||[]).length,z:trebaHl(i),moj:(c.hl[i]||[]).includes(id)})}
   if(G.faza==='pis'){s.c.pisali=G.hraju.filter(i=>c.post[c.ciel[i]]);if(hr)s.c.ciel=c.ciel[id]}
   else{s.c.post={};G.hraju.forEach(i=>{if(i!==id||G.faza==='koniec'||c.hotovi.includes(i)||c.vzdali.includes(i))s.c.post[i]=c.post[i]})}
  }
@@ -2706,12 +2716,12 @@ function vCel(){const c=S.c,host=rezim==='host',jeden=S.typ==='jeden';
   if(hot&&!vstup.uprav)return `<div class="stred"><h2>Hotovo ✓</h2><p>Čakáme na: ${kto}</p>${B('uprav','Zmeniť postavu','link')}</div>${pata()}`;
   return `<div class="stred"><p>Vymysli postavu pre hráča</p><div class="slovo">${M(ciel)}</div>${pole('post','Napr. Shrek alebo niekto z partie',40)}${B('kocka','🎲 Vymysli za mňa','t')}${B('dajpost',jeden?'Uložiť a podať ďalej':'Hotovo','hl')}</div>${pata()}`}
  if(S.faza==='hra'){const r=c.rad;
-  if(jeden)return `<div class="kolo">Na rade: <b>${M(r)}</b></div>${G.L.vid?`<div class="celo"><small>${M(r)} je</small><div>${esc(G.c.post[r])}</div></div><p class="m">${M(r)} drží mobil na čele a pýta sa. Ostatní odpovedajú áno alebo nie.</p>${B('jnie','Odpoveď bola nie, ide ďalší','hl t')}${B('jmam','Uhádnuté! 🎉','hl')}${istB('jvzdat','Vzdáva sa','link')}`:`<div class="stred"><p>${M(r)}, prilož si mobil na čelo displejom k ostatným a nepozeraj sa.</p>${B('naceleu','Je na čele, ukázať','hl')}</div>`}${pata()}`;
-  const moj=r===ja,h=S.hraju.includes(ja);
-  return `<div class="narade ${moj?'moj':''}">${moj?'Si na rade! Pýtaj sa na áno alebo nie.':`Na rade je <b>${M(r)}</b>`}</div>
-  ${moj?`${B('nie','Povedali mi nie, ide ďalší','hl t')}${istB('mam','Uhádol som, kto som! 🎉','hl')}${istB('vzdat','Vzdávam sa','link')}`:''}
-  <div class="postavy">${S.hraju.map(i=>{const x=c.post[i],hot=c.hotovi.includes(i),vz=c.vzdali.includes(i);return `<div class="po ${i===ja?'ja':''} ${i===r?'rad':''}"><small>${i===ja?'Ty':M(i)}${hot?' ✓ uhádnuté':vz?' vzdané':''}</small><b>${x?esc(x):'???'}</b></div>`}).join('')}</div>
-  ${h?'':'<p class="m">Pozeráš sa, zahráš si v ďalšom kole.</p>'}${host?`${moj?'':istB('nie','Preskočiť hráča','link')}${istB('ukonci','Ukončiť a ukázať všetko','link')}`:''}`}
+  if(jeden)return `<div class="kolo">Na rade: <b>${M(r)}</b></div>${G.L.vid?`<div class="celo"><small>${M(r)} je</small><div>${esc(G.c.post[r])}</div></div><p class="m">${M(r)} drží mobil na čele a pýta sa. Ostatní odpovedajú áno alebo nie.</p>${B('jnie','Ide ďalší','hl t')}${B('jmam','Ostatní potvrdili, uhádol/la 🎉','hl')}${istB('jvzdat','Vzdáva sa','link')}`:`<div class="stred"><p>${M(r)}, prilož si mobil na čelo displejom k ostatným a nepozeraj sa.</p>${B('naceleu','Je na čele, ukázať','hl')}</div>`}${pata()}`;
+  const h=S.hraju.includes(ja),hot=i=>c.hotovi.includes(i),vz=i=>c.vzdali.includes(i),hl=i=>(c.hl||{})[i]||{n:0,z:1},ty=hl(ja),ine=S.hraju.filter(i=>i!==ja);
+  return `${h?`<div class="po ja"><small>${hot(ja)?'Uhádnuté 🎉 Si':vz(ja)?'Vzdané. Bol/a by si':'Ty si'}</small><b>${c.post[ja]?esc(c.post[ja]):'???'}</b>${!hot(ja)&&!vz(ja)&&ty.n?`<small>Uhádnutie potvrdili ${ty.n} z ${ty.z}</small>`:''}</div>`:'<p class="m">Pozeráš sa, zahráš si v ďalšom kole.</p>'}
+  <div class="info">Pýtajte sa na áno alebo nie. Keď niekto uhádne, ostatní mu to potvrdia. Platí to, keď súhlasí väčšina.</div>
+  ${ine.map(i=>`<div class="po sir"><div><small>${M(i)}${hot(i)?' ✓ uhádnuté':vz(i)?' vzdané':''}</small><b>${esc(c.post[i])}</b></div>${!h||hot(i)||vz(i)?'':B('uhadol',`${hl(i).moj?'✓ Potvrdené':'Uhádol/la'}<small>${hl(i).n} z ${hl(i).z}</small>`,hl(i).moj?'on':'t',i)}</div>`).join('')}
+  ${h&&!hot(ja)&&!vz(ja)?istB('vzdat','Vzdávam sa','link'):''}${host?istB('ukonci','Ukončiť a ukázať všetko','link'):''}`}
  return `<h2>Koniec kola</h2><div class="postavy">${[...c.hotovi,...S.hraju.filter(i=>!c.hotovi.includes(i))].map(i=>`<div class="po"><small>${c.hotovi.includes(i)?(c.hotovi.indexOf(i)+1)+'. ':''}${M(i)}</small><b>${esc(c.post[i])}</b></div>`).join('')}</div>${zaver()}`}
 const cakaj=()=>`<div class="stred"><h2>Kolo už beží</h2><p>Zahráš si hneď v ďalšom.</p></div>`;
 const zaver=()=>`<label>Body</label><div class="hraci">${S.pl.slice().sort((a,b)=>b.body-a.body).map(p=>`<div class="hr"><b>${esc(p.meno)}</b><span>${p.body} b.</span></div>`).join('')}</div>${rezim==='host'?B('start','Ďalšie kolo','hl')+B('lobby','Zmeniť hru alebo hráčov','hl t'):'<p class="m">Ďalšie kolo spustí hostiteľ.</p>'}`;
@@ -2732,11 +2742,11 @@ let istT;
 document.addEventListener('input',e=>{const i=e.target.dataset.i;if(i)vstup[i]=e.target.value});
 document.addEventListener('change',e=>{if(e.target.dataset.s)rob(e.target.dataset.s,e.target.value)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.i){const t={novy:'pridaj',kod:'pripoj',post:'dajpost'}[e.target.dataset.i];const b=t&&document.querySelector(`[data-a="${t}"]`);if(b)b.click();else e.target.blur()}});
-const ISTE=['vyhod','lobby','ukonci','mam','vzdat','jvzdat','spolu','von'];
+const ISTE=['vyhod','lobby','ukonci','vzdat','jvzdat','spolu','von'];
 function mameMeno(){meno=(vstup.meno||'').trim();if(!meno){const i=document.getElementById('meno');i.focus();i.classList.add('chyba');return false}uloz('meno',meno);return true}
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
- const trebaIst=(ISTE.includes(a)&&!(a==='lobby'&&S&&S.faza==='koniec')&&S)||(a==='nie'&&S.c.rad!==ja);
+ const trebaIst=(ISTE.includes(a)&&!(a==='lobby'&&S&&S.faza==='koniec')&&S);
  if(trebaIst&&ist!==a+v){ist=a+v;clearTimeout(istT);istT=setTimeout(()=>{ist='';kresli()},3000);kresli();return}
  ist='';sprava='';
  const jeden=G&&G.typ==='jeden',L=G&&G.L;
