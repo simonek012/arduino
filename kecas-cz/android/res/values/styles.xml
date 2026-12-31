@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Hra" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:statusBarColor">#4c29a6</item>
+    <item name="android:navigationBarColor">#4c29a6</item>
+  </style>
+</resources>
